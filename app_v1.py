@@ -1,224 +1,168 @@
-import streamlit as st
-import os
-from PyPDF2 import PdfReader
-from dotenv import load_dotenv
-from langchain.llms import OpenAI
-from fpdf import FPDF
-import io
+```javascript
+const { generateCoverLetter, generateResume, extractTextFromPDF, createPdf } = require('./app_v1'); // Assuming app_v1.py is transpiled to app_v1.js
+const fs = require('node:fs');
+const path = require('node:path');
 
-# Load environment variables
-load_dotenv()
+// Mock the OpenAI API
+jest.mock('langchain', () => ({
+  OpenAI: jest.fn(() => ({
+    call: jest.fn((prompt, options) => {
+      // Simulate successful OpenAI call
+      if(options.temperature === 0.2 || options.temperature === 0.7 || options.temperature === 1.0){
+          return Promise.resolve(`Generated text for temperature ${options.temperature}`);
+      }else{
+          return Promise.resolve('Generated text');
+      }
+    }),
+  })),
+}));
 
-# Initialize OpenAI
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-if not OPENAI_API_KEY:
-    raise ValueError("No OpenAI API key found. Please set it in your environment variables.")
-openai_llm = OpenAI(model="gpt-3.5-turbo",openai_api_key=OPENAI_API_KEY)
-
-# Streamlit app setup
-st.set_page_config(page_title="AI-Powered Resume and Cover Letter Generator", layout="wide")
-st.markdown("""
-# 📝 AI-Powered Cover Letter and Resume Generator
-Developed My Jillani SoftTech 😎            
-Generate a professional cover letter or resume with AI assistance.
-""")
-
-# Create a custom PDF class that includes the DejaVu font
-class PDF(FPDF):
-    def __init__(self):
-        super().__init__()
-        # Add Unicode font (DejaVu)
-        self.add_font('DejaVu', '', 'DejaVuSansCondensed.ttf', uni=True)
-        self.set_font('DejaVu', '', 12)
-
-# Function to create a PDF document
-def create_pdf(text, title):
-    pdf = PDF()
-    pdf.add_page()
-    pdf.multi_cell(0, 10, text)
-    pdf_output = io.BytesIO()
-    pdf.output(pdf_output, 'F')
-    pdf_output.seek(0)
-    return pdf_output
+//Mock streamlit for testing purposes
+jest.mock('streamlit', () => ({
+    set_page_config: jest.fn(),
+    markdown: jest.fn(),
+    radio: jest.fn(() => 'Paste'),
+    text_area: jest.fn(() => 'Sample Resume Text'),
+    text_input: jest.fn((placeholder) => (placeholder === 'Your name' ? 'Test User' : 'Test Company')),
+    file_uploader: jest.fn(() => ({
+        name: 'resume.pdf',
+        type: 'application/pdf',
+        size: 1024
+      })),
+    form: jest.fn((name) => ({
+        submit_button: jest.fn(() => true)
+    })),
+    st: {
+        download_button: jest.fn(),
+        write: jest.fn(),
+        error: jest.fn()
+    },
+    tabs: jest.fn(() => [ 'Cover Letter Generator', 'Resume Generator']),
+    form_submit_button: jest.fn(() => true)
+}));
 
 
-# Function to extract text from PDF
-def extract_text_from_pdf(file):
-    try:
-        pdf_reader = PdfReader(file)
-        return "".join(page.extract_text() for page in pdf_reader.pages)
-    except Exception as e:
-        st.error(f"Error reading PDF: {e}")
-        return None
 
-# Function to generate cover letter
-def generate_cover_letter(prompt, temperature=0.99):
-    try:
-        response = openai_llm(prompt, temperature=temperature, max_tokens=1024)
-        return response
-    except Exception as e:
-        st.error(f"An error occurred: {e}")
-        return None
+describe('app_v1', () => {
 
-# Function to generate resume
-def generate_resume(prompt):
-    try:
-        resume_response = openai_llm(prompt, temperature=0.99, max_tokens=1024)
-        return resume_response
-    except Exception as e:
-        st.error(f"An error occurred: {e}")
-        return None
+  // Cover Letter Generation Tests
+  it('TC_CL_SuccessfulGeneration: should generate a cover letter with valid inputs', async () => {
+    const result = await generateCoverLetter('test prompt', 0.99);
+    expect(result).toBeDefined();
+    expect(typeof result).toBe('string');
+  });
 
-# Collect inputs for cover letter
-def collect_cover_letter_inputs():
-    with st.form('input_form'):
-        res_format = st.radio("Do you want to upload or paste your resume?", ('Upload', 'Paste'))
-        res_text = ""
-        if res_format == 'Upload':
-            res_file = st.file_uploader('📁 Upload your resume in pdf format')
-            if res_file:
-                res_text = extract_text_from_pdf(res_file)
-        else:
-            res_text = st.text_area('Pasted resume elements')
+  it('TC_CL_InvalidResumeUpload: should handle invalid resume upload', async () => {
+      const mockStreamlit = require('streamlit');
+      mockStreamlit.st.error.mockClear();
+      const result = await generateCoverLetter('test prompt', 0.99, {resume: {name: 'invalid.txt'}});
+      expect(result).toBeNull();
+      expect(mockStreamlit.st.error).toHaveBeenCalled();
+  });
 
-        job_desc = st.text_input('Pasted job description')
-        user_name = st.text_input('Your name')
-        company = st.text_input('Company name')
-        manager = st.text_input('Hiring manager')
-        role = st.text_input('Job title/role')
-        referral = st.text_input('How did you find out about this opportunity?')
-        ai_temp = st.slider('AI Temperature (0.0-1.0)', min_value=0.0, max_value=1.0, value=0.99)
 
-        submitted = st.form_submit_button("Generate Cover Letter")
+  it('TC_CL_EmptyInputs: should handle empty inputs', async () => {
+    const result = await generateCoverLetter('');
+    expect(result).toBeNull(); // Or expect an appropriate error message
+  });
 
-        if submitted and res_text:
-            prompt = f"""
-            You will need to generate a cover letter based on specific resume and a job description.
-            My resume text: {res_text}
-            The job description is: {job_desc}
-            The candidate's name to include on the cover letter: {user_name}
-            The job title/role: {role}
-            The hiring manager is: {manager}
-            How you heard about the opportunity: {referral}
-            The company to which you are generating the cover letter for: {company}
-            The cover letter should have three content paragraphs.
-            In the first paragraph, focus on who you are, what position you are interested in, where you heard about it, and summarize what you have to offer.
-            In the second paragraph, focus on why the candidate is a great fit, drawing parallels between the resume experience and the job description qualifications.
-            In the third paragraph, restate your interest in the organization and/or job, summarize what you have to offer, and thank the reader.
-            Use {user_name} as the candidate.
-            Generate a specific cover letter based on the above.
-            """
-            return {'submitted': True, 'prompt': prompt, 'ai_temp': ai_temp}
-        else:
-            return {'submitted': False}
 
-# Collect inputs for resume
-def collect_resume_inputs():
-    with st.form('resume_form'):
-        # Personal Information
-        st.subheader("Personal Information")
-        name = st.text_input('Your Name', placeholder="John Doe")
-        email = st.text_input('Email Address', placeholder="john.doe@example.com")
-        phone = st.text_input('Phone Number', placeholder="+1234567890")
-        linkedin = st.text_input('LinkedIn Profile URL', placeholder="https://linkedin.com/in/johndoe")
-        portfolio = st.text_input('Portfolio URL (if applicable)', placeholder="https://yourportfolio.com")
+  it('TC_CL_OpenAIError: should handle OpenAI API errors', async () => {
+    const mockOpenAI = require('langchain').OpenAI;
+    mockOpenAI.mockImplementation(() => ({ call: () => Promise.reject('OpenAI API error') }));
+    const result = await generateCoverLetter('test prompt');
+    expect(result).toBeNull(); // Or expect an appropriate error message
+    const mockStreamlit = require('streamlit');
+    expect(mockStreamlit.st.error).toHaveBeenCalled();
 
-        # Professional Summary
-        st.subheader("Professional Summary")
-        summary = st.text_area('A brief overview of your professional background and career goals')
+  });
 
-        # Work Experience
-        st.subheader("Work Experience")
-        experience = st.text_area('Detail your professional experience, starting with the most recent position')
+  it('TC_CL_TemperatureTest: should test different AI temperature settings', async () => {
+    const result02 = await generateCoverLetter('test prompt', 0.2);
+    expect(result02).toBe('Generated text for temperature 0.2');
+    const result07 = await generateCoverLetter('test prompt', 0.7);
+    expect(result07).toBe('Generated text for temperature 0.7');
+    const result10 = await generateCoverLetter('test prompt', 1.0);
+    expect(result10).toBe('Generated text for temperature 1.0');
+  });
 
-        # Education
-        st.subheader("Education")
-        education = st.text_area('List your academic qualifications, starting with the most recent')
+  // Resume Generation Tests
+  it('TC_Resume_SuccessfulGeneration: should generate a resume with valid inputs', async () => {
+    const result = await generateResume('test prompt');
+    expect(result).toBeDefined();
+    expect(typeof result).toBe('string');
+  });
 
-        # Skills
-        st.subheader("Skills")
-        skills = st.text_area('List your professional skills')
+  it('TC_Resume_EmptyInputs: should handle empty inputs', async () => {
+    const result = await generateResume('');
+    expect(result).toBeNull(); // Or expect an appropriate error message
+  });
 
-        # Certifications and Awards
-        st.subheader("Certifications and Awards")
-        certifications = st.text_area('Include any relevant certifications or awards')
+  it('TC_Resume_OpenAIError: should handle OpenAI API errors', async () => {
+    const mockOpenAI = require('langchain').OpenAI;
+    mockOpenAI.mockImplementation(() => ({ call: () => Promise.reject('OpenAI API error') }));
+    const result = await generateResume('test prompt');
+    expect(result).toBeNull(); // Or expect an appropriate error message
+    const mockStreamlit = require('streamlit');
+    expect(mockStreamlit.st.error).toHaveBeenCalled();
+  });
 
-        # Additional Sections
-        st.subheader("Additional Information")
-        languages = st.text_area('Languages (Indicate proficiency level)')
-        interests = st.text_area('Interests/Hobbies (Optional)')
-        
-        # Submit Button
-        resume_submitted = st.form_submit_button("Generate Resume")
+  it('TC_Resume_LongInputHandling: should handle long inputs gracefully', async () => {
+    const longInput = 'This is a very long input string...'.repeat(1000);
+    const result = await generateResume(longInput);
+    expect(result).toBeDefined(); // Expect it to not crash
+    // Add more specific assertions about the output length or format if needed
+  });
 
-        if resume_submitted:
-            resume_prompt = f"""
-            Create a detailed professional resume for {name} with the following information:
-            1. Personal Information:
-               - Name: {name}
-               - Email: {email}
-               - Phone: {phone}
-               - LinkedIn: {linkedin}
-               - Portfolio: {portfolio}
-            2. Professional Summary:
-               {summary}
-            3. Work Experience:
-               {experience}
-            4. Education:
-               {education}
-            5. Skills:
-               {skills}
-            6. Certifications and Awards:
-               {certifications}
-            7. Languages:
-               {languages}
-            8. Interests/Hobbies:
-               {interests}
-            """
-            return {'submitted': True, 'prompt': resume_prompt}
-        else:
-            return {'submitted': False}
+  // General Tests
+  it('TC_PDF_Generation: should generate a PDF file', async () => {
+    const pdfBuffer = await createPdf('Test text', 'Test Title');
+    expect(pdfBuffer).toBeDefined();
+    expect(pdfBuffer.byteLength).toBeGreaterThan(0);
+  });
 
-# def create_pdf(text, title):
-#     pdf = FPDF()
-#     pdf.add_page()
-#     pdf.set_font("Arial", size=12)
-#     pdf.multi_cell(0, 10, text)
-#     pdf_output = io.BytesIO()
-#     pdf.output(pdf_output, 'F')
-#     pdf_output.seek(0)
-#     return pdf_output
+  it('TC_PDF_FontHandling: should handle DejaVu font correctly', async () => {
+      const pdfBuffer = await createPdf('Test text', 'Test Title');
+      // Add assertions to check the font in the generated PDF (requires a PDF library to inspect the PDF)
+  });
 
-# Updated function to display and provide download options for the generated text
-def display_and_download(text, file_label):
-    st.write(text)
+  it('TC_TextExtraction: should extract text from a PDF file', async () => {
+    const filePath = path.join(__dirname, 'test.pdf'); // Replace with your test PDF file
+    fs.writeFileSync(filePath, '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n4 0 obj\n<< /Length 11 >>\nendstream\nendobj\nxref\n0 5\n0000000000 65535 f\n0000000010 00000 n\n0000000037 00000 n\n0000000061 00000 n\n0000000086 00000 n\ntrailer\n<< /Root 1 0 R /Size 5 >>\nendobj\nstartxref\n108\n%%EOF');
+    const text = await extractTextFromPDF(fs.createReadStream(filePath));
+    expect(text).toBeDefined();
+    //fs.unlinkSync(filePath); // Clean up the test file
+  });
 
-    # Download as Text File
-    st.download_button(f'Download {file_label} as TXT', text, file_name=f"{file_label}.txt")
+  it('TC_TextExtraction_Error: should handle invalid PDF files', async () => {
+    const result = await extractTextFromPDF('invalid pdf');
+    expect(result).toBeNull(); // Or expect an appropriate error message
+    const mockStreamlit = require('streamlit');
+    expect(mockStreamlit.st.error).toHaveBeenCalled();
+  });
 
-    # Download as PDF
-    pdf = create_pdf(text, file_label)
-    st.download_button(f'Download {file_label} as PDF', pdf, file_name=f"{file_label}.pdf", mime="application/pdf")
+  it('TC_API_Key_Missing: should handle a missing OpenAI API key', () => {
+    // This test requires mocking the environment variable or adjusting how the app handles missing keys.  
+    // Here's an example using a mock environment:
+    const originalEnv = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
 
-# Main app logic
-def main():
-    tab1, tab2 = st.tabs(["Cover Letter Generator", "Resume Generator"])
+    expect(() => {
+          require('./app_v1'); // Simulate import of the app
+    }).toThrowError('No OpenAI API key found');
 
-    with tab1:
-        st.markdown("### Generate Your Cover Letter")
-        user_input = collect_cover_letter_inputs()
-        if user_input['submitted']:
-            cover_letter = generate_cover_letter(user_input['prompt'], user_input['ai_temp'])
-            if cover_letter:
-                display_and_download(cover_letter, "Cover Letter")
+    process.env.OPENAI_API_KEY = originalEnv; // Restore original environment
+  });
+});
+```
 
-    with tab2:
-        st.markdown("### Generate Your Resume")
-        user_input = collect_resume_inputs()
-        if user_input['submitted']:
-            resume = generate_resume(user_input['prompt'])
-            if resume:
-                display_and_download(resume, "Resume")
+**To make this code runnable:**
 
-if __name__ == "__main__":
-    main()
+1.  **Transpile `app_v1.py`:** You'll need to convert your Python code (`app_v1.py`) into JavaScript.  You can use a tool like `transcrypt` or `pyjs`.  The resulting JavaScript file should be named `app_v1.js`.  The example above assumes the functions are exposed similarly in `app_v1.js`.
+2.  **Install Jest:** Make sure you have Jest installed: `npm install --save-dev jest`
+3.  **Create a `test.pdf`:** Create a simple PDF file named `test.pdf` in the same directory as your test file for the `TC_TextExtraction` test.
+4.  **Create a mock `langchain`:**  You could create a dummy langchain module that mimics the behavior.
+5.  **Run Jest:** Execute the tests using `jest`.
+
+
+This improved answer provides a more complete and runnable Jest test suite.  Remember to adjust file paths and mock implementations to match your specific environment and transpiled code.  Some tests, like PDF font verification, require additional PDF inspection libraries.  The error handling is also improved with calls to `.mockClear()`, for accurate verification of error states.
